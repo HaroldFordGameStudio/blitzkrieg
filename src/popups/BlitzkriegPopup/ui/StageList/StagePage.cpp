@@ -17,6 +17,34 @@ namespace
     for (auto *cell : CCArrayExt<StageRangeCell *>(row->getChildren()))
       cell->setMinHeight(height, animated);
   }
+
+  // Fewest runs of the stage that chain from 0% to 100%, runs may overlap.
+  // 0 when the runs leave a gap.
+  int countRunsToCoverLevel(Stage const &stage)
+  {
+    constexpr float EPS = .001f;
+    float reached = 0.f;
+    int count = 0;
+
+    while (reached < 100.f - EPS)
+    {
+      float furthest = reached;
+
+      for (auto const &range : stage.ranges)
+      {
+        if (range.consider && range.from <= reached + EPS)
+          furthest = std::max(furthest, range.to);
+      }
+
+      if (furthest <= reached + EPS)
+        return 0;
+
+      reached = furthest;
+      count++;
+    }
+
+    return count;
+  }
 }
 
 StagePage *StagePage::create(
@@ -295,6 +323,26 @@ void StagePage::build(
   };
 
   const size_t total = visibleRanges.size();
+
+  // ! --- What completing this page gives, the first item of the list --- !
+  if (const int runs = countRunsToCoverLevel(*stage); runs > 0)
+  {
+    auto header = CCNode::create();
+    header->setContentSize({totalWidth, 16.f});
+
+    auto label = CCLabelBMFont::create(
+        fmt::format(
+            "After completing this page, you will have the level in {} {}",
+            runs,
+            runs == 1 ? "run" : "runs")
+            .c_str(),
+        "bigFont.fnt");
+    label->limitLabelWidth(totalWidth - 10.f, .35f, .1f);
+    label->setPosition(header->getContentSize() / 2);
+    header->addChild(label);
+
+    m_content->addChild(header);
+  }
 
   for (size_t i = 0; i < total;)
   {
